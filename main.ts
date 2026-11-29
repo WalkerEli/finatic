@@ -3,12 +3,13 @@ import 'dotenv/config';
 import {
     createServer,
     IncomingMessage,
-    ServerResponse
+    ServerResponse,
+    Server
  } from 'node:http';
 
-const plaid = new APIPlaid();
+//const plaid = new APIPlaid();
 const PORT = 3000;
-const userTokens = new Map<string, string>();
+//const userTokens = new Map<string, string>();
 
 type RequestBody = {
     userId?: string;
@@ -18,6 +19,12 @@ type RequestBody = {
 }
 
 class Main{
+    private plaid: APIPlaid;
+    private userTokens = new Map<string, string>();
+
+    constructor(plaidService: APIPlaid = new APIPlaid()){
+        this.plaid = plaidService;
+    }
     //Handles this connection between Frontend and Backend
     private async getRequestBody(req: IncomingMessage): Promise<RequestBody>{
         let body ='';
@@ -38,7 +45,7 @@ class Main{
         res.end(JSON.stringify(data));
     }
 
-    public startServer() {
+    public async startServer() {
 
         const server = createServer(async (req, res) => {
 
@@ -57,7 +64,7 @@ class Main{
 
                 const body = await this.getRequestBody(req);
 
-                // 1. Create a Plaid Link token
+                // Create a Plaid Link token
                 if (req.url === '/api/plaid/link-token' && req.method === 'POST') {
 
                     if (!body.userId) {
@@ -65,13 +72,13 @@ class Main{
                         return;
                     }
 
-                    const linkToken = await plaid.link_token_create(body.userId);
+                    const linkToken = await this.plaid.link_token_create(body.userId);
 
                     this.sendResponse(res, { linkToken });
                     return;
                 }
 
-                // 2. Exchange the public token for an access token
+                // Exchange the public token for an access token
                 if (req.url === '/api/plaid/exchange-token' && req.method === 'POST') {
 
                     if (!body.userId || !body.publicToken) {
@@ -79,16 +86,16 @@ class Main{
                         return;
                     }
 
-                    const result = await plaid.public_token_exchange(body.publicToken);
+                    const result = await this.plaid.public_token_exchange(body.publicToken);
 
                     // Keep the access token on the backend
-                    userTokens.set(body.userId, result.accessToken);
+                    this.userTokens.set(body.userId, result.accessToken);
 
                     this.sendResponse(res, { success: true });
                     return;
                 }
 
-                // 3. Get account and transaction information
+                // Get account and transaction information
                 if (req.url === '/api/portfolio/history' && req.method === 'POST') {
 
                     if (!body.userId || !body.startDate || !body.endDate) {
@@ -96,16 +103,16 @@ class Main{
                         return;
                     }
 
-                    const accessToken = userTokens.get(body.userId);
+                    const accessToken = this.userTokens.get(body.userId);
 
                     if (!accessToken) {
                         this.sendResponse(res, { error: 'No linked Plaid account found' }, 404);
                         return;
                     }
 
-                    const accounts = await plaid.accounts_get(accessToken);
+                    const accounts = await this.plaid.accounts_get(accessToken);
 
-                    const transactions = await plaid.transactions_get(
+                    const transactions = await this.plaid.transactions_get(
                         accessToken,
                         body.startDate,
                         body.endDate
@@ -145,7 +152,7 @@ class Main{
                     return;
                 }
 
-                // 4. Refresh transaction information
+                // Refresh transaction information
                 if (req.url === '/api/plaid/refresh' && req.method === 'POST') {
 
                     if (!body.userId) {
@@ -153,14 +160,14 @@ class Main{
                         return;
                     }
 
-                    const accessToken = userTokens.get(body.userId);
+                    const accessToken = this.userTokens.get(body.userId);
 
                     if (!accessToken) {
                         this.sendResponse(res, { error: 'No linked Plaid account found' }, 404);
                         return;
                     }
 
-                    await plaid.transactions_refresh(accessToken);
+                    await this.plaid.transactions_refresh(accessToken);
 
                     this.sendResponse(res, { success: true });
                     return;
@@ -175,11 +182,18 @@ class Main{
             }
         });
 
-        server.listen(PORT, () => {
-            console.log(`Server running on port ${PORT}`);
+        // Start listening, return the server so tests can close it
+        await new Promise<void>((resolve, reject) => {
+            server.once('error', reject);
+
+            server.listen(PORT, () => {
+                server.removeListener('error', reject);
+                resolve();
+            });
         });
+
+        return server;
     }
 }
 
-const main = new Main();
-main.startServer();
+export default Main;
