@@ -3,8 +3,7 @@ import 'dotenv/config';
 import {
     createServer,
     IncomingMessage,
-    ServerResponse,
-    Server
+    ServerResponse
  } from 'node:http';
 
 //const plaid = new APIPlaid();
@@ -25,6 +24,7 @@ class Main{
     constructor(plaidService: APIPlaid = new APIPlaid()){
         this.plaid = plaidService;
     }
+
     //Handles this connection between Frontend and Backend
     private async getRequestBody(req: IncomingMessage): Promise<RequestBody>{
         let body ='';
@@ -45,7 +45,7 @@ class Main{
         res.end(JSON.stringify(data));
     }
 
-    public async startServer() {
+    public async startServer(port = PORT) {
 
         const server = createServer(async (req, res) => {
 
@@ -186,7 +186,7 @@ class Main{
         await new Promise<void>((resolve, reject) => {
             server.once('error', reject);
 
-            server.listen(PORT, () => {
+            server.listen(port, () => {
                 server.removeListener('error', reject);
                 resolve();
             });
