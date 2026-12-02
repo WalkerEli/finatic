@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE_NAME, verifySession } from "@/lib/auth";
 import { getFinancialSnapshot } from "@/lib/plaid-data";
+import PlaidSyncButton from "@/app/components/plaid-sync-button";
 import {
   formatTransactionAmount,
   formatTransactionDate,
@@ -144,6 +145,10 @@ export default async function Home() {
   const recentTransactions =
     snapshot.history.transactions.slice(0, 5);
 
+  const lastUpdated = snapshot.history.updatedAt
+    ? new Date(snapshot.history.updatedAt)
+    : null;
+
   const nonUsdAccounts = snapshot.accounts.some(
     (account) => account.currency !== "USD"
   );
@@ -168,14 +173,21 @@ export default async function Home() {
                 : "Production"}{" "}
               accounts.
             </p>
+
+            <p className="mt-1 text-xs text-slate-500">
+              Last updated:{" "}
+              {lastUpdated &&
+              !Number.isNaN(lastUpdated.getTime())
+                ? `${lastUpdated.toLocaleString("en-US", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "UTC",
+                  })} UTC`
+                : "Not available yet"}
+            </p>
           </div>
 
-          <a
-            href="/"
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"
-          >
-            Sync and refresh
-          </a>
+          <PlaidSyncButton />
         </header>
 
         {snapshot.warnings.map((warning) => (
